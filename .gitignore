@@ -1,0 +1,6 @@
+.env
+pycache/
+*.pyc
+clientdata.db
+.venv/
+venv/
