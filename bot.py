@@ -1,12 +1,25 @@
-import sqlite3
+import psycopg2
 from telebot import *
-conn = sqlite3.connect('clientdata.db')
+import os
+from dotenv import load_dotenv
+import flask
+from flask import request
+
+db_url = os.getenv("DATABASE_URL")
+
+conn = psycopg2.connect(db_url)
+
 cursor = conn.cursor()
-TOKEN = '9009145715:AAFLkjBnGwmTpTBsBBgfP-UKJtnFbIQUtVY'
-bot = telebot.TeleBot(TOKEN)
+
+load_dotenv()
+
+BOT_TOKEN = os.getenv('BOT_TOKEN')
+
+bot = telebot.TeleBot(BOT_TOKEN,threaded=False)
+
+app = flask.Flask(__name__)
+
 admin_id = 8990574921
-
-
 
 #USER TABLE
 cursor.execute(
@@ -34,17 +47,13 @@ cursor.execute(
     '''
 )
 
-
-
 conn.commit()
 
 conn.close()
 
-
-import sqlite3
 #CRUD
 def connect_db():
-    conn = sqlite3.connect('clientdata.db')
+    conn = psycopg2.connect(db_url)
     return conn
 
 
@@ -53,12 +62,11 @@ def insert_user(user_id,user_username,user_name):
     conn = connect_db()
     cursor = conn.cursor()
 
-    cursor.execute('INSERT OR IGNORE INTO users (user_id,user_username,user_name) VALUES(?,?,?)',(user_id,user_username,user_name))
+    cursor.execute('INSERT OR IGNORE INTO users (user_id,user_username,user_name) VALUES(%s,%s,%s)',(user_id,user_username,user_name))
 
 
     conn.commit()
     conn.close()
-
 
 def update_last_activity(user_id):
     conn = connect_db()
@@ -76,18 +84,16 @@ def update_last_activity(user_id):
     conn.commit()
     conn.close()    
 
-
 def insert_manager_data(user_id,request_content):
     conn = connect_db()
     cursor = conn.cursor()
 
-    cursor.execute('INSERT INTO requests (user_id,request_content,request_state) VALUES(?,?,?)',(user_id,request_content,'pending'))
+    cursor.execute('INSERT INTO requests (user_id,request_content,request_state) VALUES(%s,%s,%s)',(user_id,request_content,'pending'))
     ticket = cursor.lastrowid
 
     conn.commit()
     conn.close()
     return ticket
-
 
 def get_request(ticket):
     conn = connect_db()
@@ -114,15 +120,14 @@ def update_request_state(ticket, state):
     cursor.execute(
         '''
         UPDATE requests
-        SET request_state = ?
-        WHERE request_ticket = ?
+        SET request_state = %s
+        WHERE request_ticket = %s
         ''',
         (state, ticket)
     )
 
     conn.commit()
     conn.close()
-
 
 admin_waiting_for_reply=False
 @bot.message_handler(commands=['start'])
@@ -140,7 +145,6 @@ def start_handler(message):
 
 
     bot.send_message(message.chat.id , 'Welcome to speedtech bot!' ,reply_markup=markup)
-
 
 @bot.message_handler(func = lambda m : True)
 def keyboard(message):
@@ -163,21 +167,11 @@ def keyboard(message):
     elif message.text == 'request making 📥':
         support_handler(message)
 
-   
-
-
-
 def support_handler(message):
 
     msg = bot.send_message(message.chat.id,'Please send your message :')
 
     bot.register_next_step_handler(msg , receive_support_message)
-
-
-
-
-
-
 
 def receive_support_message(message):
 
@@ -220,11 +214,6 @@ def receive_support_message(message):
     bot.send_message(
         message.chat.id,
         "✅ درخواست شما با موفقیت برای پشتیبانی ارسال شد.")
-
-
-
-
-
 
 
 @bot.callback_query_handler(func=lambda call: True)
@@ -287,7 +276,6 @@ def call_handler(call):
         )
 
 
-
 def admin_reply_handler(call, ticket):
     global admin_waiting_for_reply
 
@@ -310,7 +298,6 @@ def admin_reply_handler(call, ticket):
         send_support_answer,
         ticket
     )
-
 
 
 def send_support_answer(message, ticket):
@@ -377,5 +364,21 @@ def send_support_answer(message, ticket):
 
     admin_waiting_for_reply = False
 
+  
 
-bot.polling()    
+@app.route(f"/{BOT_TOKEN}", methods=["POST"])
+def webhook():
+    raw = request.get_data().decode("utf-8")
+    print(f"📦 Raw update: {raw}")  # Log the full payload
+    update = types.Update.de_json(raw)
+    print(f"✅ Parsed update: {update}")  # Log the parsed object
+    bot.process_new_updates([update])
+    return "OK", 200
+
+
+@app.route("/")
+def index():
+    return "Bot is running!", 200
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=8080)

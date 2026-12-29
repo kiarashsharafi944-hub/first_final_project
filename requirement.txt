@@ -1,1 +1,5 @@
 pyTelegramBotAPI
+python_dotenv
+Flask
+gunicorn
+psycopg2-binary
